@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Live ride tracker</title>
+  <meta name="description" content="Live position and progress of the riders.">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+  <script>
+    // Light or dark as the viewer last chose with the toggle; otherwise the system's.
+    try {
+      const theme = localStorage.getItem('theme');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+    } catch {}
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="titles">
+      <h1 id="title" data-i18n="heading">Live tracker</h1>
+      <p id="subtitle" hidden></p>
+    </div>
+  </header>
+
+  <main class="layout">
+    <div class="map-wrap">
+      <div id="map" class="map" role="region" aria-label="Map" data-i18n-aria="map"></div>
+      <div class="map-buttons">
+        <details id="settings-menu" class="menu settings-menu">
+          <summary aria-label="Settings" title="Settings" data-i18n-aria="settings" data-i18n-title="settings">
+            <svg class="icon cog" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.7 9l5.74 5.74a2 2 0 0 0 2.82 0L19 9"/></svg>
+          </summary>
+          <div class="menu-panel">
+            <p class="menu-heading" id="theme-heading">
+              <span class="palette" aria-hidden="true"></span><span data-i18n="theme">Theme</span>
+            </p>
+            <ul aria-labelledby="theme-heading">
+              <li><button type="button" data-theme-choice="light" data-i18n="themeLight">Light</button></li>
+              <li><button type="button" data-theme-choice="dark" data-i18n="themeDark">Dark</button></li>
+              <li><button type="button" data-theme-choice="system" data-i18n="themeSystem">Default</button></li>
+            </ul>
+            <p class="menu-heading" id="lang-heading">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 23l5-11 5 11M21.9 20.6h-7.8"/><path d="M1 5.7h6.5m0 0h2.6m-2.6 0c0 3.2-1.2 6.1-2.9 7.7m0 0C3.6 14.4 2.3 15 1 15m3.6-1.6C3.2 12.6 2.7 11.9 2.3 10.3m2.3 3.1c1.6 0.9 3.8 1.5 6.4 1.6M3.6 1l1.3 1.2"/></svg><span data-i18n="language">Language</span>
+            </p>
+            <ul id="lang-list" aria-labelledby="lang-heading"></ul>
+          </div>
+        </details>
+      </div>
+      <!-- Moved onto the map, above the zoom buttons, by map.js. -->
+      <div id="view-buttons" class="leaflet-bar view-buttons">
+        <button id="btn-route" type="button" aria-label="Whole route" title="Whole route" data-i18n-aria="wholeRoute" data-i18n-title="wholeRoute">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+        </button>
+      </div>
+      <div id="rewind" class="rewind" hidden>
+        <button id="rewind-play" class="play" type="button" aria-label="Play" title="Play"></button>
+        <input id="rewind-slider" type="range" min="0" max="0" step="1" value="0"
+               aria-label="Rewind the ride" data-i18n-aria="rewind">
+        <span id="rewind-time" class="rewind-time"></span>
+        <select id="rewind-speed" aria-label="Playback speed" data-i18n-aria="playbackSpeed">
+          <option value="1">1×</option>
+          <option value="10">10×</option>
+          <option value="30">30×</option>
+          <option value="60" selected>60×</option>
+          <option value="120">120×</option>
+          <option value="300">300×</option>
+          <option value="600">600×</option>
+          <option value="900">900×</option>
+        </select>
+        <button id="rewind-live" type="button" data-i18n="backToLive" hidden>Live</button>
+      </div>
+    </div>
+
+    <section class="panel" aria-label="Ride progress" data-i18n-aria="progressRegion">
+      <button id="panel-toggle" class="panel-toggle" type="button" aria-expanded="true" aria-controls="panel-details">
+        <span class="handle" aria-hidden="true"></span>
+        <span id="panel-toggle-label">Hide details</span>
+      </button>
+      <div id="notice" class="notice" hidden></div>
+
+      <div id="detail-head" class="detail-head" hidden>
+        <button id="back" class="back" type="button" data-i18n="allParticipants">All participants</button>
+        <h2 id="rider-name" class="rider-name"></h2>
+        <p id="rider-meta" class="rider-meta muted" hidden></p>
+        <ul id="rider-links" class="rider-links" hidden></ul>
+      </div>
+
+      <div id="progress" class="progress" hidden>
+        <div class="progress-head">
+          <span><strong id="pct">–</strong> <span id="pct-label" data-i18n="ofRoute">complete</span></span>
+          <span id="updated" class="muted">–</span>
+        </div>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="bar">
+          <div class="bar-fill" id="bar-fill"></div>
+        </div>
+      </div>
+
+      <div id="panel-details">
+        <div id="list-view">
+          <div class="list-head">
+            <h2 class="list-title" data-i18n="participants">Participants</h2>
+            <details id="sort-menu" class="menu sort-menu">
+              <summary aria-label="Sort by" data-i18n-aria="sortBy">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>
+                <span id="sort-current" class="menu-current"></span>
+                <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.7 9l5.74 5.74a2 2 0 0 0 2.82 0L19 9"/></svg>
+              </summary>
+              <ul>
+                <li hidden><button id="sort-standing" type="button" data-sort="standing" data-i18n="sortStanding">Standing</button></li>
+                <li><button type="button" data-sort="distance" data-i18n="sortDistance">Distance</button></li>
+                <li><button type="button" data-sort="name" data-i18n="sortName">Name</button></li>
+                <li hidden><button id="sort-number" type="button" data-sort="number" data-i18n="sortNumber">Number</button></li>
+              </ul>
+            </details>
+          </div>
+          <div class="list-tools">
+            <input id="toggle-all" class="vis" type="checkbox" checked aria-label="Select all" title="Select all"
+                   data-i18n-aria="selectAll" data-i18n-title="selectAll">
+            <input id="search" class="search" type="search" placeholder="Search participants" aria-label="Search participants"
+                   data-i18n-placeholder="searchParticipants" data-i18n-aria="searchParticipants" autocomplete="off">
+          </div>
+          <ol id="participants" class="participants"></ol>
+          <p id="no-matches" class="muted no-matches" data-i18n="noMatches" hidden>No matches.</p>
+        </div>
+        <dl id="stats" class="stats" hidden>
+          <div><dt data-i18n="distance">Distance</dt><dd><span id="dist">–</span><small> km</small></dd></div>
+          <div class="remain-cell">
+            <dt data-i18n="remaining">Remaining</dt>
+            <dd><span id="remain">–</span><small> km</small></dd>
+            <dd class="cell-note muted" id="remain-note"></dd>
+          </div>
+          <div><dt data-i18n="avgSpeed">Avg speed</dt><dd><span id="avg">–</span><small> km/h</small></dd></div>
+          <div id="speed-cell">
+            <dt data-i18n="speed">Speed</dt>
+            <dd><span id="speed">–</span><small> km/h</small></dd>
+            <dd class="cell-note muted" id="speed-note"></dd>
+          </div>
+          <div><dt data-i18n="moving">Moving</dt><dd id="moving">–</dd></div>
+          <div><dt data-i18n="stopped">Stopped</dt><dd id="stopped">–</dd></div>
+          <div><dt data-i18n="elapsed">Elapsed</dt><dd id="elapsed">–</dd></div>
+          <div id="battery-cell">
+            <dt data-i18n="battery">Battery</dt>
+            <dd><span id="battery">–</span><small> %</small></dd>
+            <dd class="cell-note muted" id="battery-note"></dd>
+          </div>
+          <div class="wide" id="eta-row"><dt><span data-i18n="eta">ETA</span> <small class="muted" data-i18n="etaNote">(at current average)</small></dt><dd id="eta">–</dd></div>
+          <div class="wide" id="record-row" hidden>
+            <dt><span id="record-label">Previous record</span> <small class="muted" id="record-time"></small></dt>
+            <dd id="record">–</dd>
+            <dd class="record-projection muted" id="record-projection"></dd>
+          </div>
+          <div class="wide" id="cp-row" hidden>
+            <dt data-i18n="checkpoints">Checkpoints</dt>
+            <dd>
+              <table class="cp-table">
+                <thead>
+                  <tr>
+                    <th scope="col"></th>
+                    <th scope="col" data-i18n="cpArrived">Arrived</th>
+                    <th scope="col" data-i18n="cpSegment">Segment</th>
+                    <th scope="col" data-i18n="cpTotal">Total</th>
+                  </tr>
+                </thead>
+                <tbody id="cp-table"></tbody>
+              </table>
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
